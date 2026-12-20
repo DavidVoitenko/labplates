@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>labplates — Animated scientific instruments in plain canvas</title>
+    <meta
+      name="description"
+      content="Animated scientific instruments for video, drawn in plain canvas. Pure functions of time with zero dependencies."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e1013'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23c99b53' stroke-width='2'/%3E%3Cpath d='M16 4v24M4 16h24' stroke='%23c99b53' stroke-width='1.2' opacity='0.65'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <div class="brand-group">
+          <a class="brand" href="#">labplates</a>
+          <span class="brand-sep" aria-hidden="true">/</span>
+          <span class="brand-note">Animated scientific instruments in plain canvas</span>
+        </div>
+        <div class="masthead-actions">
+          <button
+            id="install-copy"
+            class="install-btn"
+            type="button"
+            aria-label="Copy install command"
+          >
+            <code class="install-cmd"
+              >npm install --allow-git=root github:DavidVoitenko/labplates</code
+            >
+            <span id="install-feedback" class="btn-tag">Copy</span>
+          </button>
+          <a
+            class="repo-link"
+            href="https://github.com/DavidVoitenko/labplates"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="workbench">
+      <section class="stage-band" aria-label="Active instrument">
+        <div
+          id="stage-frame"
+          class="stage-frame"
+          tabindex="0"
+          role="region"
+          aria-label="Live instrument canvas. Drag horizontally or press left and right arrow keys to switch instruments."
+        >
+          <canvas id="hero-canvas" class="hero-canvas"></canvas>
+          <div id="drag-hint" class="drag-hint" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section class="shell inspector" aria-label="Instrument controls">
+        <div class="inspector-head">
+          <div class="plate-identity">
+            <div class="plate-kicker">
+              <span id="plate-index" class="mono accent">01 / 01</span>
+              <span id="plate-meta" class="mono muted"></span>
+            </div>
+            <h1 id="plate-title" class="plate-title"></h1>
+            <p id="plate-about" class="plate-about"></p>
+          </div>
+          <div class="plate-nav" role="group" aria-label="Switch instrument">
+            <button id="prev-plate" class="ctrl-btn" type="button" aria-label="Previous instrument">
+              &larr; Prev
+            </button>
+            <button id="next-plate" class="ctrl-btn" type="button" aria-label="Next instrument">
+              Next &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="transport-bar">
+          <button id="play-toggle" class="ctrl-btn play-btn" type="button" aria-pressed="true">
+            Pause
+          </button>
+          <label class="scrubber-wrap" for="time-scrubber">
+            <span class="sr-only">Time in seconds</span>
+            <input
+              id="time-scrubber"
+              class="scrubber"
+              type="range"
+              min="0"
+              max="30"
+              step="0.01"
+              value="0"
+            />
+          </label>
+          <output id="time-readout" class="time-readout mono" for="time-scrubber">
+            00.00 s / 30.00 s
+          </output>
+        </div>
+
+        <div class="inspector-grid">
+          <div class="inspector-col">
+            <div class="col-head">
+              <h2 class="section-label">Parameters</h2>
+              <button id="reset-props" class="text-btn" type="button" disabled>Reset</button>
+            </div>
+            <div id="props-grid" class="props-grid"></div>
+          </div>
+
+          <div class="inspector-col">
+            <div class="col-head">
+              <h2 class="section-label">Draw call</h2>
+              <button id="code-copy" class="ctrl-btn ctrl-btn-sm" type="button">Copy</button>
+            </div>
+            <pre class="code-box"><code id="code-output"></code></pre>
+            <p class="hint-line">
+              Drag canvas or use &larr; / &rarr; to switch plates, Space to pause.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="shell catalogue" aria-labelledby="catalogue-heading">
+        <div class="catalogue-head">
+          <h2 id="catalogue-heading" class="catalogue-title">Catalogue</h2>
+          <span id="catalogue-count" class="mono muted"></span>
+        </div>
+
+        <div class="ledger-head" aria-hidden="true">
+          <span>No.</span>
+          <span>Plate</span>
+          <span>Instrument</span>
+          <span>Phenomenon</span>
+          <span class="align-right">Cycle</span>
+        </div>
+        <div id="catalogue-list" class="ledger-body" role="list"></div>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      <div class="shell colophon-inner">
+        <span class="mono muted"
+          >Pure draw(ctx, t) &middot; Zero dependencies &middot; Apache-2.0</span
+        >
+        <a
+          class="mono muted footer-link"
+          href="https://github.com/DavidVoitenko/labplates"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          github.com/DavidVoitenko/labplates
+        </a>
+      </div>
+    </footer>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

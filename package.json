@@ -1,0 +1,57 @@
+{
+  "name": "labplates",
+  "version": "0.1.0",
+  "description": "Animated scientific instruments for video, drawn in plain canvas.",
+  "license": "Apache-2.0",
+  "author": "David Voitenko",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidVoitenko/labplates.git"
+  },
+  "homepage": "https://davidvoitenko.github.io/labplates/",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/add-extensions.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "site": "vite site",
+    "site:build": "vite build site",
+    "format": "prettier --write .",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "4.1.12",
+    "vite": "6.4.5",
+    "prettier": "^3.4.0",
+    "@types/node": "^22.0.0"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "keywords": [
+    "canvas",
+    "animation",
+    "science",
+    "physics",
+    "creative-coding",
+    "video",
+    "remotion",
+    "generative-art",
+    "typescript"
+  ]
+}
