@@ -27,6 +27,9 @@ const E_NA = 50;
 const E_K = -77;
 const E_L = -54.387;
 
+export const HH_BASE_TEMP_C = 6.3;
+export const HH_Q10 = 3;
+
 const AMBER_RGB: Rgb = [250, 202, 102];
 const BRIGHT_RGB: Rgb = [255, 246, 210];
 const TEAL_RGB: Rgb = [96, 198, 208];
@@ -53,12 +56,19 @@ export interface NerveImpulseProps {
   cycleMs: number;
   msPerSecond: number;
   stimCurrent: number;
+  temperatureC: number;
   velocityMmPerMs: number;
   axonLengthMm: number;
   caption: boolean;
 }
 
 const traceCache = createLayerCache<HodgkinHuxleyTrace>(12);
+
+/** Hodgkin-Huxley (1952) Q10 = 3 rate-scaling factor φ(T) = 3^((T − 6.3) / 10). */
+export function hodgkinHuxleyTempFactor(temperatureC = HH_BASE_TEMP_C): number {
+  const temp = clamp(Number.isFinite(temperatureC) ? temperatureC : HH_BASE_TEMP_C, 0, 38);
+  return Math.pow(HH_Q10, (temp - HH_BASE_TEMP_C) / 10);
+}
 
 /** Singularity-safe evaluation of x / (exp(x) - 1) for Hodgkin-Huxley rate terms. */
 function vtrap(x: number): number {
@@ -87,16 +97,21 @@ function hhRates(vMv: number): {
   };
 }
 
-function hhDerivatives(s: HodgkinHuxleyState, iExt: number): HodgkinHuxleyState {
+function hhDerivatives(
+  s: HodgkinHuxleyState,
+  iExt: number,
+  temperatureC = HH_BASE_TEMP_C,
+): HodgkinHuxleyState {
   const r = hhRates(s.v);
+  const phi = hodgkinHuxleyTempFactor(temperatureC);
   const gNa = G_NA_MAX * s.m * s.m * s.m * s.h;
   const gK = G_K_MAX * s.n * s.n * s.n * s.n;
   const iIon = gNa * (s.v - E_NA) + gK * (s.v - E_K) + G_L * (s.v - E_L);
   return {
     v: (iExt - iIon) / C_M,
-    m: r.am * (1 - s.m) - r.bm * s.m,
-    h: r.ah * (1 - s.h) - r.bh * s.h,
-    n: r.an * (1 - s.n) - r.bn * s.n,
+    m: phi * (r.am * (1 - s.m) - r.bm * s.m),
+    h: phi * (r.ah * (1 - s.h) - r.bh * s.h),
+    n: phi * (r.an * (1 - s.n) - r.bn * s.n),
   };
 }
 
@@ -110,23 +125,24 @@ export function hodgkinHuxleyRestState(): HodgkinHuxleyState {
   };
 }
 
-/** Single 4th-order Runge-Kutta step of the 1952 Hodgkin-Huxley equations. */
+/** Single 4th-order Runge-Kutta step of the 1952 Hodgkin-Huxley equations at temperatureC. */
 export function hodgkinHuxleyStep(
   state: HodgkinHuxleyState,
   iExt: number,
   dtMs: number,
+  temperatureC = HH_BASE_TEMP_C,
 ): HodgkinHuxleyState {
   const dt = clamp(dtMs, 1e-4, 0.1);
-  const k1 = hhDerivatives(state, iExt);
+  const k1 = hhDerivatives(state, iExt, temperatureC);
   const step = (k: HodgkinHuxleyState, f: number): HodgkinHuxleyState => ({
     v: state.v + k.v * f,
     m: clamp(state.m + k.m * f, 0, 1),
     h: clamp(state.h + k.h * f, 0, 1),
     n: clamp(state.n + k.n * f, 0, 1),
   });
-  const k2 = hhDerivatives(step(k1, dt * 0.5), iExt);
-  const k3 = hhDerivatives(step(k2, dt * 0.5), iExt);
-  const k4 = hhDerivatives(step(k3, dt), iExt);
+  const k2 = hhDerivatives(step(k1, dt * 0.5), iExt, temperatureC);
+  const k3 = hhDerivatives(step(k2, dt * 0.5), iExt, temperatureC);
+  const k4 = hhDerivatives(step(k3, dt), iExt, temperatureC);
   const c = dt / 6;
   return {
     v: state.v + c * (k1.v + 2 * k2.v + 2 * k3.v + k4.v),
@@ -142,6 +158,7 @@ export function simulateHodgkinHuxley(
   stimCurrent = 18,
   stimStartMs = 1.5,
   stimWidthMs = 1.0,
+  temperatureC = HH_BASE_TEMP_C,
 ): HodgkinHuxleyTrace {
   const dt = clamp(dtMs, 0.005, 0.05);
   const count = Math.max(2, Math.ceil(Math.max(dt, durationMs) / dt) + 1);
@@ -162,7 +179,7 @@ export function simulateHodgkinHuxley(
     gNa[i] = G_NA_MAX * st.m * st.m * st.m * st.h;
     gK[i] = G_K_MAX * st.n * st.n * st.n * st.n;
     const active = tMs >= stimStartMs && tMs < stimStartMs + stimWidthMs;
-    st = hodgkinHuxleyStep(st, active ? stimCurrent : 0, dt);
+    st = hodgkinHuxleyStep(st, active ? stimCurrent : 0, dt, temperatureC);
   }
   return { dtMs: dt, v, m, h, n, gNa, gK };
 }
@@ -194,7 +211,6 @@ function drawIonChannel(
   inward: boolean,
   phase: number,
 ): void {
-  // Two transmembrane protein subunits whose central pore physically opens with conductance
   const gap = lerp(1.8, 12.5, openFrac);
   const subW = 10;
   const subH = 34;
@@ -226,7 +242,6 @@ function drawIonChannel(
     ctx.restore();
   }
 
-  // Animated ion beads streaming through the open channel pore
   if (openFrac > 0.1) {
     for (let k = 0; k < 3; k += 1) {
       const flow = (((phase * 2.2 + k / 3) % 1) + 1) % 1;
@@ -263,7 +278,6 @@ function drawGiantAxonStage(
   const travelMs = cfg.axonLengthMm / Math.max(2, cfg.velocityMmPerMs);
 
   ctx.save();
-  // Clean recessed Ringer perfusion bath
   const bath = ctx.createLinearGradient(bx, by, bx, by + bh);
   bath.addColorStop(0, '#0B1518');
   bath.addColorStop(0.5, '#112227');
@@ -278,7 +292,6 @@ function drawGiantAxonStage(
     ctx.fill();
   }
 
-  // Longitudinal axoplasm segments encoding local membrane voltage V(x, t)
   const segs = 110;
   const segW = axonSpan / segs;
   for (let i = 0; i < segs; i += 1) {
@@ -315,7 +328,6 @@ function drawGiantAxonStage(
     ctx.fillRect(sx - 0.6, axonY - axonR, segW + 1.4, axonR * 2);
   }
 
-  // Distinct upper & lower lipid bilayer membrane walls
   for (const dir of [-1, 1] as const) {
     const wy = axonY + dir * (axonR - wallH * 0.5);
     ctx.fillStyle = 'rgba(218,202,168,0.22)';
@@ -330,7 +342,6 @@ function drawGiantAxonStage(
     ctx.stroke();
   }
 
-  // Discrete voltage-gated Na+ and K+ channels visibly opening as each impulse sweeps past
   const channelCount = 14;
   for (let c = 0; c < channelCount; c += 1) {
     const u = (c + 0.6) / (channelCount + 0.2);
@@ -342,7 +353,6 @@ function drawGiantAxonStage(
     drawIonChannel(ctx, cx, axonY - axonR + wallH * 0.5, -1, open, rgb, isNa, t + c * 0.17);
     drawIonChannel(ctx, cx, axonY + axonR - wallH * 0.5, 1, open, rgb, isNa, t + c * 0.17 + 0.5);
 
-    // Clear + / - interior polarity indicator showing depolarization reversal along the axon
     if (c % 2 === 0) {
       const positive = s.v > -15;
       ctx.fillStyle = positive ? '#1E1406' : 'rgba(220,230,226,0.48)';
@@ -353,7 +363,6 @@ function drawGiantAxonStage(
     }
   }
 
-  // Left brass stimulating electrode pair with brief firing flash on each repeated pulse
   const stimX = axonX0 + 36;
   const stimSample = sampleTrace(trace, bioTimeMs);
   const firing = clamp((stimSample.v - V_REST) / 70, 0, 1);
@@ -375,7 +384,6 @@ function drawGiantAxonStage(
     ctx.fill();
   }
 
-  // Glass recording microelectrode piercing the axon at probeU
   const probeX = axonX0 + probeU * axonSpan;
   ctx.strokeStyle = 'rgba(238,248,246,0.90)';
   ctx.lineWidth = 4.5;
@@ -388,7 +396,6 @@ function drawGiantAxonStage(
   ctx.fillStyle = '#FFF6D8';
   ctx.fill();
 
-  // Minimal high-contrast legend tags inside top bath margin
   ctx.font = fontSpec('mono', MIN_LABEL_FONT_PX, 700);
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
@@ -413,7 +420,6 @@ function drawCompactMonitor(
   const sh = 332;
   const vMin = -90;
   const vMax = 55;
-  // Show ~2.4 cycles simultaneously so repeating action potential spikes are unmistakable
   const windowMs = cycleMs * 2.4;
 
   ctx.save();
@@ -473,7 +479,6 @@ function drawCompactMonitor(
   });
   drawGlassPane(ctx, { x: sx, y: sy, w: sw, h: sh }, 14, AMBER_RGB);
 
-  // Compact readout column on right
   const cur = sampleTrace(trace, probeBioMs);
   const rx = 1504;
   const rw = 332;
@@ -525,8 +530,10 @@ const DEFAULTS: NerveImpulseProps = {
   cycleMs: 16,
   msPerSecond: 6,
   stimCurrent: 18,
-  velocityMmPerMs: 18.8,
-  axonLengthMm: 168,
+  temperatureC: HH_BASE_TEMP_C,
+  // Hodgkin-Huxley (1952) squid giant axon conduction velocity at 6.3 °C (~12.3 m/s; 18.8 m/s is at 18.5 °C)
+  velocityMmPerMs: 12.3,
+  axonLengthMm: 110,
   caption: true,
 };
 
@@ -534,7 +541,7 @@ export const nerveImpulse: Plate<NerveImpulseProps> = definePlate<NerveImpulsePr
   name: 'nerve-impulse',
   title: 'Nerve Impulse',
   about:
-    'Repeated Hodgkin-Huxley action potentials sweep along a giant axon as voltage-gated channels open.',
+    'Space-clamped Hodgkin-Huxley action potentials at 6.3 °C travel along a giant axon as voltage-gated channels open.',
   duration: 16,
   theme: 'bench',
   surface: 'blackboard',
@@ -543,9 +550,9 @@ export const nerveImpulse: Plate<NerveImpulseProps> = definePlate<NerveImpulsePr
     const cfg: NerveImpulseProps = { ...DEFAULTS, ...props };
     const t = Number.isFinite(frame.t) ? frame.t : 0;
     const cycleMs = Math.max(12, cfg.cycleMs);
-    const key = `${cycleMs.toFixed(2)}:${cfg.stimCurrent.toFixed(2)}`;
+    const key = `${cycleMs.toFixed(2)}:${cfg.stimCurrent.toFixed(2)}:${cfg.temperatureC.toFixed(2)}`;
     const trace = traceCache.get(key, () =>
-      simulateHodgkinHuxley(cycleMs, 0.025, cfg.stimCurrent, 1.0, 1.0),
+      simulateHodgkinHuxley(cycleMs, 0.025, cfg.stimCurrent, 1.0, 1.0, cfg.temperatureC),
     );
     const probeU = 0.62;
     const travelMs = cfg.axonLengthMm / Math.max(2, cfg.velocityMmPerMs);

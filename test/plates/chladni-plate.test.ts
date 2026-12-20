@@ -20,12 +20,14 @@ function assertAllFinite(calls: readonly { op: string; args: readonly unknown[] 
 }
 
 describe('chladni-plate physics', () => {
-  it('steps through strictly ascending Kirchhoff eigenfrequencies f0 * (m^2 + n^2)', () => {
+  it('steps through ascending cosine-product modal frequencies f0 * (m^2 + n^2) and states the approximation', () => {
     const freqs = CHLADNI_MODES.map((mode) => chladniFrequency(mode.m, mode.n, 34));
     expect(freqs[0]).toBe(170);
+    expect(freqs[4]).toBe(1156);
     for (let i = 1; i < freqs.length; i += 1) {
       expect(freqs[i]).toBeGreaterThan(freqs[i - 1]);
     }
+    expect(chladniPlate.about.toLowerCase()).toContain('approximation');
   });
 
   it('satisfies center clamp nodal condition, symmetry, and zero normal edge slope', () => {

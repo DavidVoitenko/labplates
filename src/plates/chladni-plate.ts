@@ -30,7 +30,7 @@ export interface ChladniPlateProps {
   caption: boolean;
 }
 
-/** Ascending free-edge square plate modes that all have a node at the center clamp (0.5, 0.5). */
+/** Ascending square-plate cosine-product modes that all have a node at the center clamp (0.5, 0.5). */
 export const CHLADNI_MODES: readonly ChladniMode[] = [
   { m: 1, n: 2, sign: -1 },
   { m: 1, n: 3, sign: 1 },
@@ -63,19 +63,19 @@ const SAND_COLORS = ['#FFFDF6', '#F8EED8', '#ECDFC0', '#E0CEA8'] as const;
 const timelineCache = createLayerCache<GrainTimeline>(6);
 const brassPlateCache = createLayerCache<OffscreenCanvas | HTMLCanvasElement | null>(4);
 
-/** Kirchhoff square-plate eigenfrequency scaling f(m, n) = f0 * (m² + n²). */
+/** Approximate square-plate modal frequency scaling f(m, n) = f0 * (m² + n²) under the cosine-product model. */
 export function chladniFrequency(m: number, n: number, baseFreqHz = 34): number {
   return Math.max(1, baseFreqHz) * (m * m + n * n);
 }
 
-/** Standing-wave amplitude W(u, v) on the unit square [0, 1]² with free edges. */
+/** Cosine-product standing-wave approximation W(u, v) on [0, 1]² (exact free-edge biharmonic modes require Ritz/FEM). */
 export function chladniAmplitude(u: number, v: number, mode: ChladniMode): number {
   const mp = mode.m * Math.PI;
   const np = mode.n * Math.PI;
   return Math.cos(mp * u) * Math.cos(np * v) + mode.sign * Math.cos(np * u) * Math.cos(mp * v);
 }
 
-/** Analytical spatial gradient (∂W/∂u, ∂W/∂v) on [0, 1]². */
+/** Analytical spatial gradient (∂W/∂u, ∂W/∂v) of the cosine-product mode approximation on [0, 1]². */
 export function chladniGradient(u: number, v: number, mode: ChladniMode): Point {
   const mp = mode.m * Math.PI;
   const np = mode.n * Math.PI;
@@ -118,7 +118,6 @@ function relaxOneStep(
     const v = vArr[i];
     const w = chladniAmplitude(u, v, mode);
     const absW = Math.abs(w);
-    // Grains settle once local acceleration drops below their friction threshold, forming wide ridges
     if (absW <= thresh[i]) continue;
     const excess = (absW - thresh[i]) / Math.max(0.15, absW);
     const g = chladniGradient(u, v, mode);
@@ -155,7 +154,6 @@ function getTimeline(grainCount: number, seed: number): GrainTimeline {
     for (let s = 0; s < CHLADNI_MODES.length; s += 1) {
       const mode = CHLADNI_MODES[s];
       if (s > 0) {
-        // Sudden frequency jump kicks sand resting on the new antinodes into the air
         for (let i = 0; i < count; i += 1) {
           const absW = Math.abs(chladniAmplitude(uCur[i], vCur[i], mode));
           const kick = 0.145 * absW;
@@ -202,7 +200,6 @@ function renderStaticBrassPlate(ctx: CanvasCtx): void {
   ctx.fillStyle = '#332008';
   ctx.fill();
 
-  // Deep burnished antique brass gives high luminance contrast for silica grains
   const face = ctx.createLinearGradient(x, y, x + s, y + s);
   face.addColorStop(0, '#9E7332');
   face.addColorStop(0.35, '#7A551F');
@@ -236,7 +233,6 @@ function renderStaticBrassPlate(ctx: CanvasCtx): void {
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // Central machined clamping collar and hexagonal locknut
   ctx.fillStyle = 'rgba(16,8,2,0.52)';
   ctx.beginPath();
   ctx.arc(PLATE_CX + 7, PLATE_CY + 9, 40, 0, TAU);
@@ -335,7 +331,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   const hairX = edgeX + 4;
 
   ctx.save();
-  // Cast shadow on dark slate bench
   ctx.strokeStyle = 'rgba(2,4,6,0.46)';
   ctx.lineWidth = 22;
   ctx.lineCap = 'round';
@@ -344,7 +339,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   ctx.quadraticCurveTo(hairX + 26, topY + half + 18, hairX + 54, botY + 26);
   ctx.stroke();
 
-  // Subtle rosin dust sheen right where the hair strokes the brass rim
   const contactY = clamp(anchorY, topY + 46, botY - 90);
   const rosin = ctx.createRadialGradient(edgeX, contactY, 2, edgeX, contactY, 34);
   rosin.addColorStop(0, 'rgba(255,248,226,0.34)');
@@ -354,7 +348,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   ctx.arc(edgeX, contactY, 34, 0, TAU);
   ctx.fill();
 
-  // Taut white horsehair ribbon pressed flush along the plate edge
   ctx.fillStyle = '#F3ECDC';
   ctx.fillRect(hairX - 4, topY + 20, 9, bowLen - 76);
   ctx.strokeStyle = 'rgba(120,104,82,0.42)';
@@ -364,7 +357,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   ctx.lineTo(hairX, botY - 56);
   ctx.stroke();
 
-  // Cambered Pernambuco wood stick bowing subtly inward toward the hair
   const stick = ctx.createLinearGradient(hairX + 18, topY, hairX + 52, botY);
   stick.addColorStop(0, '#8A3B22');
   stick.addColorStop(0.5, '#642413');
@@ -377,7 +369,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   ctx.quadraticCurveTo(hairX + 20, topY + half, hairX + 42, botY - 12);
   ctx.stroke();
 
-  // Ivory bow tip (head) at top
   ctx.fillStyle = '#EFE6D0';
   ctx.beginPath();
   ctx.moveTo(hairX - 4, topY + 22);
@@ -387,7 +378,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   ctx.closePath();
   ctx.fill();
 
-  // Ebony frog, silver ferrule, mother-of-pearl eye, and brass screw button at heel
   roundedRectPath(ctx, hairX - 4, botY - 114, 44, 62, 5);
   ctx.fillStyle = '#14171A';
   ctx.fill();
@@ -398,7 +388,6 @@ function drawViolinBow(ctx: CanvasCtx, stageIdx: number, localU: number, t: numb
   ctx.arc(hairX + 20, botY - 82, 5.5, 0, TAU);
   ctx.fill();
 
-  // Wire lapping and turned brass adjusting screw at bottom end
   ctx.fillStyle = brassLinearGradient(ctx, hairX + 34, botY - 156, hairX + 48, botY - 116);
   ctx.fillRect(hairX + 33, botY - 156, 13, 38);
   roundedRectPath(ctx, hairX + 34, botY - 14, 15, 28, 4);
@@ -432,7 +421,6 @@ function drawSandGrains(
   const count = u0.length;
 
   ctx.save();
-  // Pass 1: individual grain cast shadows offset by acoustic leap height
   ctx.fillStyle = 'rgba(20,10,2,0.52)';
   for (let i = 0; i < count; i += 1) {
     const u = lerp(u0[i], u1[i], frac);
@@ -448,7 +436,6 @@ function drawSandGrains(
     ctx.fillRect(px - r * 0.4 + 2.4 + hop * 9, py - r * 0.4 + 2.8 + hop * 11, r, r * 0.92);
   }
 
-  // Pass 2: luminous quartz silica grains grouped by mineral shade
   for (let c = 0; c < SAND_COLORS.length; c += 1) {
     ctx.fillStyle = SAND_COLORS[c];
     for (let i = c; i < count; i += SAND_COLORS.length) {
@@ -479,7 +466,7 @@ export const chladniPlate: Plate<ChladniPlateProps> = definePlate<ChladniPlatePr
   name: 'chladni-plate',
   title: 'Chladni Plate',
   about:
-    'Silica sand leaps off vibrating antinodes and settles into geometric nodal curves as frequency climbs.',
+    'Silica sand settles into nodal curves on a vibrating square plate using the cosine-product mode approximation.',
   duration: DURATION,
   theme: 'bench',
   surface: 'slate',

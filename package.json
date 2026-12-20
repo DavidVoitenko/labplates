@@ -1,6 +1,6 @@
 {
   "name": "labplates",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Animated scientific instruments for video, drawn in plain canvas.",
   "license": "Apache-2.0",
   "author": "David Voitenko",

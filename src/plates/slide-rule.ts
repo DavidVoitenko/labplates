@@ -73,14 +73,14 @@ export function slideRuleDemoAt(t: number, cfg: SlideRuleProps): SlideRuleReadin
     const u = smoothstep(time / 5.4);
     b = lerp(clamp(b0 * 0.72, 1.2, 3.2), b0, u);
   } else if (time < 12) {
-    a = lerp(a0, Math.PI, smoothstep((time - 6) / 3.0));
-    b = lerp(b0, 2.5, smoothstep((time - 8.6) / 3.0));
+    b = lerp(b0, 2.5, smoothstep((time - 6) / 3.0));
+    a = lerp(a0, Math.PI, smoothstep((time - 8.6) / 3.0));
   } else if (time < 18) {
     a = lerp(Math.PI, 1.8, smoothstep((time - 12) / 3.0));
     b = lerp(2.5, 4.5, smoothstep((time - 14.6) / 3.0));
   } else {
-    a = lerp(1.8, 2.5, smoothstep((time - 18) / 3.0));
-    b = lerp(4.5, 3.2, smoothstep((time - 20.6) / 3.0));
+    b = lerp(4.5, 3.2, smoothstep((time - 18) / 3.0));
+    a = lerp(1.8, 2.5, smoothstep((time - 20.6) / 3.0));
   }
   return slideRuleReading(a, b);
 }

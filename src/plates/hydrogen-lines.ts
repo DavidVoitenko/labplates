@@ -36,20 +36,33 @@ export interface HydrogenLinesProps {
   caption: boolean;
 }
 
-/** Exact Bohr energy level E_n = −E_H / n² in electron-volts for atomic hydrogen. */
+/** Non-relativistic Bohr energy level E_n = −E_H / n² in electron-volts for atomic hydrogen. */
 export function hydrogenEnergyEv(n: number): number {
   const level = Math.max(1, Math.round(n));
   return -HYDROGEN_IONIZATION_EV / (level * level);
 }
 
-/** Exact Balmer series wavelength in standard air (nm) for transition n -> 2. */
-export function balmerWavelengthNm(nUpper: number): number {
+/** Edlén (1966) refractive index of standard dry air (15 °C, 101325 Pa) from vacuum wavelength (nm). */
+export function airRefractiveIndex(wavelengthVacNm: number): number {
+  const lamUm = Math.max(0.2, wavelengthVacNm * 1e-3);
+  const s2 = 1 / (lamUm * lamUm);
+  return 1 + (8342.13 + 2406030 / (130 - s2) + 15997 / (38.9 - s2)) * 1e-8;
+}
+
+/** Non-relativistic Bohr-Rydberg Balmer wavelength in vacuum (nm) for transition n -> 2. */
+export function balmerVacuumWavelengthNm(nUpper: number): number {
   const n = Math.max(3, Math.round(nUpper));
-  const invLamM = RYDBERG_HYDROGEN_M * (0.25 - 1 / (n * n)) * AIR_REFRACTIVE_INDEX;
+  const invLamM = RYDBERG_HYDROGEN_M * (0.25 - 1 / (n * n));
   return 1e9 / invLamM;
 }
 
-/** Exact emitted photon energy ΔE = E_n − E_2 (eV) for a Balmer transition. */
+/** Balmer series wavelength in standard dry air (nm) via vacuum Rydberg formula and Edlén dispersion. */
+export function balmerWavelengthNm(nUpper: number): number {
+  const lamVac = balmerVacuumWavelengthNm(nUpper);
+  return lamVac / airRefractiveIndex(lamVac);
+}
+
+/** Emitted photon energy ΔE = E_n − E_2 (eV) for a Balmer transition. */
 export function balmerPhotonEnergyEv(nUpper: number): number {
   const n = Math.max(3, Math.round(nUpper));
   return hydrogenEnergyEv(n) - hydrogenEnergyEv(2);
@@ -147,7 +160,6 @@ function drawStaticHousing(ctx: CanvasCtx): void {
     ctx.fill();
   }
 
-  // Oxidized ebony-iron spectroscope chassis with mitered brass trim
   const chassis = ctx.createLinearGradient(BODY_X, BODY_Y, BODY_X + BODY_W, BODY_Y + BODY_H);
   chassis.addColorStop(0, '#262B2F');
   chassis.addColorStop(0.5, '#1A1E22');
@@ -161,7 +173,6 @@ function drawStaticHousing(ctx: CanvasCtx): void {
   ctx.lineWidth = 3.2;
   ctx.stroke();
 
-  // Engraved satin-brass nanometer scale plate directly beneath the slit window
   const scaleY = SPEC_Y + SPEC_H;
   roundedRectPath(ctx, SPEC_X, scaleY, SPEC_W, 74, 4);
   ctx.fillStyle = brassLinearGradient(ctx, SPEC_X, scaleY, SPEC_X + SPEC_W, scaleY + 74);
@@ -183,7 +194,6 @@ function drawStaticHousing(ctx: CanvasCtx): void {
     if (major) ctx.fillText(`${nm}`, x, scaleY + 28);
   }
 
-  // Right recessed energy-level plate with exact proportional Bohr energy bars
   roundedRectPath(ctx, LEVEL_X, LEVEL_Y, LEVEL_W, LEVEL_H, 10);
   ctx.fillStyle = '#12161A';
   ctx.fill();
@@ -240,7 +250,6 @@ function drawDischargeAndSpectrum(
   focusX: number,
   activeIdx: number,
 ): void {
-  // Left glass Plucker hydrogen discharge tube clamped in brass HV electrodes
   const tubeCx = 278;
   const tubeTop = 152;
   const tubeBot = 374;
@@ -272,7 +281,6 @@ function drawDischargeAndSpectrum(
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Luminous rosy-violet Balmer plasma column inside capillary
   const col = ctx.createLinearGradient(tubeCx - 11, 0, tubeCx + 11, 0);
   col.addColorStop(0, 'rgba(218,74,132,0.15)');
   col.addColorStop(0.5, `rgba(255,222,238,${(0.95 * shimmer).toFixed(3)})`);
@@ -280,17 +288,14 @@ function drawDischargeAndSpectrum(
   ctx.fillStyle = col;
   ctx.fillRect(tubeCx - 11, tubeTop + 14, 22, tubeBot - tubeTop - 28);
 
-  // Brass collimator coupling sleeve between discharge tube and darkroom cavity
   roundedRectPath(ctx, 356, 206, 58, 36, 4);
   ctx.fillStyle = brassLinearGradient(ctx, 356, 206, 356, 242);
   ctx.fill();
 
-  // Dark optical slit-spectrum cavity
   roundedRectPath(ctx, SPEC_X, SPEC_Y, SPEC_W, SPEC_H, 6);
   ctx.fillStyle = '#050709';
   ctx.fill();
 
-  // Render exact Balmer emission lines + higher convergence ticks toward 364.6 nm
   ctx.save();
   roundedRectPath(ctx, SPEC_X + 2, SPEC_Y + 2, SPEC_W - 4, SPEC_H - 4, 5);
   ctx.clip();
@@ -325,7 +330,6 @@ function drawDischargeAndSpectrum(
     ctx.fillRect(x - 1, SPEC_Y + 10, 2, SPEC_H - 20);
   }
 
-  // Sliding brass micrometer reticle hairline tracking active spectral line
   ctx.strokeStyle = 'rgba(246,214,148,0.88)';
   ctx.lineWidth = 1.8;
   ctx.beginPath();
@@ -336,7 +340,6 @@ function drawDischargeAndSpectrum(
 
   drawGlassPane(ctx, { x: SPEC_X, y: SPEC_Y, w: SPEC_W, h: SPEC_H }, 6, [215, 226, 232]);
 
-  // Brass vernier pointer triangle riding on the scale below the window
   const sy = SPEC_Y + SPEC_H;
   ctx.fillStyle = '#241506';
   ctx.beginPath();
@@ -349,13 +352,11 @@ function drawDischargeAndSpectrum(
 
 function drawBohrAndLevels(ctx: CanvasCtx, t: number, activeIdx: number, localPhase: number): void {
   const active = BALMER_LINES[activeIdx];
-  // Electron dwells on upper shell, then performs a crisp quantum drop to n = 2
   const dropU = smoothstep(clamp((localPhase - 0.34) / 0.14, 0, 1));
   const resetU = smoothstep(clamp((localPhase - 0.84) / 0.14, 0, 1));
   const shellPos = lerp(lerp(active.nUpper, 2, dropU), active.nUpper, resetU);
   const photonAge = clamp((localPhase - 0.44) / 0.44, 0, 1);
 
-  // Left circular turned-brass Bohr atom dial
   ctx.save();
   ctx.beginPath();
   ctx.arc(ATOM_CX + 6, ATOM_CY + 8, ATOM_R + 14, 0, TAU);
@@ -398,13 +399,11 @@ function drawBohrAndLevels(ctx: CanvasCtx, t: number, activeIdx: number, localPh
     ctx.stroke();
   }
 
-  // Turned brass proton nucleus
   ctx.fillStyle = brassRadialGradient(ctx, ATOM_CX, ATOM_CY, 13);
   ctx.beginPath();
   ctx.arc(ATOM_CX, ATOM_CY, 13, 0, TAU);
   ctx.fill();
 
-  // Orbiting electron executing the n -> 2 jump
   const eR = orbitR(shellPos);
   const eAng = t * 2.2 - 0.8;
   const ex = ATOM_CX + Math.cos(eAng) * eR;
@@ -418,7 +417,6 @@ function drawBohrAndLevels(ctx: CanvasCtx, t: number, activeIdx: number, localPh
   ctx.arc(ex, ey, 18, 0, TAU);
   ctx.fill();
 
-  // Rippling photon wave packet emitted rightward on drop
   if (photonAge > 0.01 && photonAge < 0.99) {
     const px = lerp(ATOM_CX + 66, ATOM_CX + ATOM_R - 18, photonAge);
     const alpha = Math.sin(photonAge * Math.PI);
@@ -437,7 +435,6 @@ function drawBohrAndLevels(ctx: CanvasCtx, t: number, activeIdx: number, localPh
   drawWatchGlass(ctx, ATOM_CX, ATOM_CY, ATOM_R - 2, 0.14);
   ctx.restore();
 
-  // Four visible Balmer transition arrows on the right energy-level staircase
   const y2 = energyToY(hydrogenEnergyEv(2));
   for (let i = 0; i < 4; i += 1) {
     const line = BALMER_LINES[i];
@@ -475,7 +472,6 @@ function drawBohrAndLevels(ctx: CanvasCtx, t: number, activeIdx: number, localPh
     }
   }
 
-  // Engraved live readout column on the right side of the energy plate
   const rx = LEVEL_X + 616;
   const ry = LEVEL_Y + 62;
   roundedRectPath(ctx, rx, ry, 240, 290, 8);
@@ -508,7 +504,7 @@ export const hydrogenLines: Plate<HydrogenLinesProps> = definePlate<HydrogenLine
   name: 'hydrogen-lines',
   title: 'Hydrogen Balmer Spectroscope',
   about:
-    'Excited hydrogen gas emits four visible Balmer lines matching quantum drops to the second shell.',
+    'Excited hydrogen emits four visible Balmer lines shown at standard-air wavelengths from the Bohr-Rydberg model.',
   duration: 24,
   theme: 'bench',
   surface: 'blackboard',
@@ -548,7 +544,7 @@ export const hydrogenLines: Plate<HydrogenLinesProps> = definePlate<HydrogenLine
       if (cfg.caption) {
         drawPlateCaption(ctx, 'Hydrogen Balmer Spectroscope', {
           surface: 'blackboard',
-          formula: '1/λ = R_H (1/2² − 1/n²)',
+          formula: '1/λ_vac = R_H (1/2² − 1/n²)',
         });
       }
     });

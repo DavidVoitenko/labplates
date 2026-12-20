@@ -5,6 +5,7 @@ import {
   doppler,
   dopplerFrequency,
   dopplerWavelength,
+  observedFrequencyAt,
   retardedTime,
   sourcePositionAt,
 } from '../../src/plates/doppler';
@@ -21,29 +22,46 @@ function assertAllFinite(calls: readonly { op: string; args: readonly unknown[] 
 }
 
 describe('doppler physics and rendering', () => {
-  it('matches classical Doppler shifts, preserves wave speed, and solves exact retarded time', () => {
+  it('matches classical Doppler shifts, preserves wave speed, and evaluates frequency at retarded time', () => {
     const f0 = 440;
     const c = 343;
     const vHalf = c * 0.5;
 
-    // Exact classical approaching, receding, and stationary ratios
     expect(dopplerFrequency(f0, c, vHalf)).toBeCloseTo(880, 9);
     expect(dopplerFrequency(f0, c, -vHalf)).toBeCloseTo(f0 / 1.5, 9);
     expect(dopplerFrequency(f0, c, 0)).toBeCloseTo(f0, 10);
 
-    // Medium wave speed invariance: lambda' * f' === c
     const fObs = dopplerFrequency(f0, c, 120);
     const lamObs = dopplerWavelength(f0, c, 120);
     expect(fObs * lamObs).toBeCloseTo(c, 10);
 
-    // Retarded emission time satisfies c * (t - tau) === |x_obs - x_s(tau)|
+    // Exact retarded emission time satisfies c * (t - tau) === |x_obs - x_s(tau)|
     const t = 5.25;
     const obsX = 1682;
-    const cPx = 233;
-    const tau = retardedTime(t, obsX, 960, 445, 24, cPx);
+    const centerX = 960;
+    const amp = 445;
+    const cycleS = 24;
+    const mach = 0.5;
+    const vMaxPx = amp * ((2 * Math.PI) / cycleS);
+    const cPx = vMaxPx / mach;
+    const tau = retardedTime(t, obsX, centerX, amp, cycleS, cPx);
     expect(tau).toBeLessThanOrEqual(t);
-    const sx = sourcePositionAt(tau, 960, 445, 24).x;
-    expect(cPx * (t - tau)).toBeCloseTo(Math.abs(obsX - sx), 4);
+    const sx = sourcePositionAt(tau, centerX, amp, cycleS).x;
+    expect(cPx * (t - tau)).toBeCloseTo(Math.abs(obsX - sx), 6);
+
+    // Exact Doppler identity at retarded time: f_obs(t) = f0 * d(tau)/dt = f0 * c / (c - v_toward(tau))
+    const eps = 1e-4;
+    const dTauDt =
+      (retardedTime(t + eps, obsX, centerX, amp, cycleS, cPx) -
+        retardedTime(t - eps, obsX, centerX, amp, cycleS, cPx)) /
+      (2 * eps);
+    const fRetarded = observedFrequencyAt(t, obsX, centerX, amp, cycleS, cPx, f0, c, mach);
+    expect(fRetarded).toBeCloseTo(f0 * dTauDt, 3);
+
+    // Instantaneous source velocity at observer time t gives a significantly different (wrong) frequency
+    const vxNowMs = (sourcePositionAt(t, centerX, amp, cycleS).vx / vMaxPx) * mach * c;
+    const fInstant = dopplerFrequency(f0, c, vxNowMs);
+    expect(Math.abs(fRetarded - fInstant)).toBeGreaterThan(50);
   });
 
   it('draws deterministically with zero NaN across 30 timestamps and respects min font size', () => {

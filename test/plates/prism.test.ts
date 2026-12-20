@@ -21,35 +21,36 @@ function assertAllFinite(calls: readonly { op: string; args: readonly unknown[] 
 }
 
 describe('prism optics physics and rendering', () => {
-  it('enforces Snell law, monotonic Cauchy dispersion, and minimum deviation optimality', () => {
-    // Exact Snell refraction and total internal reflection beyond critical angle
+  it('enforces Snell law, SCHOTT SF10 Sellmeier dispersion, and minimum deviation optimality', () => {
     const r = snellRefract(Math.PI / 6, 1, 1.5);
     expect(r).not.toBeNull();
     expect(r as number).toBeCloseTo(Math.asin(1 / 3), 10);
     expect(snellRefract(Math.PI / 3, 1.5, 1)).toBeNull();
 
-    // Monotonic normal dispersion across visible spectrum (SF10 flint glass)
+    // SCHOTT SF10 datasheet Fraunhofer lines (glass code 728285): n_d = 1.72828, V_d = 28.53
     const n400 = flintRefractiveIndex(400);
-    const n486 = flintRefractiveIndex(486.1);
-    const n588 = flintRefractiveIndex(587.6);
-    const n656 = flintRefractiveIndex(656.3);
-    expect(n400).toBeGreaterThan(n486);
-    expect(n486).toBeGreaterThan(n588);
-    expect(n588).toBeGreaterThan(n656);
-    expect(n588).toBeCloseTo(1.728, 2);
+    const nF = flintRefractiveIndex(486.1327);
+    const nD = flintRefractiveIndex(587.5618);
+    const nC = flintRefractiveIndex(656.2725);
+    expect(n400).toBeGreaterThan(nF);
+    expect(nF).toBeGreaterThan(nD);
+    expect(nD).toBeGreaterThan(nC);
+    expect(nD).toBeCloseTo(1.72828, 4);
+    expect(nF).toBeCloseTo(1.74643, 4);
+    expect(nC).toBeCloseTo(1.72091, 4);
+    expect((nD - 1) / (nF - nC)).toBeCloseTo(28.53, 1);
 
     // Minimum deviation occurs at symmetric traversal i1 = arcsin(n sin(alpha/2))
     const apex = Math.PI / 3;
-    const iMin = Math.asin(n588 * Math.sin(apex * 0.5));
-    const atMin = tracePrismRay(iMin, apex, n588);
+    const iMin = Math.asin(nD * Math.sin(apex * 0.5));
+    const atMin = tracePrismRay(iMin, apex, nD);
     expect(atMin.tir).toBe(false);
     expect(atMin.r1).toBeCloseTo(apex * 0.5, 10);
     expect(atMin.i2).toBeCloseTo(iMin, 10);
-    expect(atMin.deviationRad).toBeCloseTo(minimumDeviationRad(apex, n588), 10);
+    expect(atMin.deviationRad).toBeCloseTo(minimumDeviationRad(apex, nD), 10);
 
-    // Perturbing incidence in either direction strictly increases total deviation
-    expect(tracePrismRay(iMin + 0.12, apex, n588).deviationRad).toBeGreaterThan(atMin.deviationRad);
-    expect(tracePrismRay(iMin - 0.1, apex, n588).deviationRad).toBeGreaterThan(atMin.deviationRad);
+    expect(tracePrismRay(iMin + 0.12, apex, nD).deviationRad).toBeGreaterThan(atMin.deviationRad);
+    expect(tracePrismRay(iMin - 0.1, apex, nD).deviationRad).toBeGreaterThan(atMin.deviationRad);
   });
 
   it('draws deterministically with zero NaN across 30 timestamps and respects min font size', () => {

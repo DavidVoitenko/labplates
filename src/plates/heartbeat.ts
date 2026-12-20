@@ -356,12 +356,14 @@ function drawEcgMonitor(ctx: CanvasCtx, t: number, cfg: HeartbeatProps, rFlash: 
   ctx.fillStyle = crtBg;
   ctx.fill();
 
-  // Calibrated clinical graticule
+  // Calibrated graticule: ten divisions span one sweep, three divisions make a millivolt
+  const padX = 24;
+  const plotW = sw - padX * 2;
   ctx.strokeStyle = rgba(ECG_PHOSPHOR, 0.14);
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let c = 1; c < 10; c += 1) {
-    const gx = sx + (sw * c) / 10;
+    const gx = sx + padX + (plotW * c) / 10;
     ctx.moveTo(gx, sy + 14);
     ctx.lineTo(gx, sy + sh - 14);
   }
@@ -372,10 +374,8 @@ function drawEcgMonitor(ctx: CanvasCtx, t: number, cfg: HeartbeatProps, rFlash: 
   }
   ctx.stroke();
 
-  const padX = 24;
-  const plotW = sw - padX * 2;
-  const baseY = sy + sh * 0.68;
-  const mvPx = sh * 0.38;
+  const baseY = sy + sh * 0.625;
+  const mvPx = (sh / 8) * 3;
   const cycleStart = Math.floor(tDisp / sweepSec) * sweepSec;
 
   // Older residual sweep to the right of the erasure gap
@@ -420,9 +420,9 @@ function drawEcgMonitor(ctx: CanvasCtx, t: number, cfg: HeartbeatProps, rFlash: 
   ctx.font = fontSpec('mono', MIN_LABEL_FONT_PX, 600);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('1.0 mV / DIV', sx + 6, 868);
+  ctx.fillText('1 mV = 3 DIV', sx + 6, 868);
   ctx.textAlign = 'right';
-  ctx.fillText('25 mm/s', sx + sw - 6, 868);
+  ctx.fillText(`${(sweepSec / 10).toFixed(2)} s / DIV`, sx + sw - 6, 868);
   ctx.restore();
 }
 

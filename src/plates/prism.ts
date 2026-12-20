@@ -10,10 +10,10 @@ import {
 } from '../types';
 import { createLayerCache, createOffscreen, type LayerCache } from '../core/cache';
 import { rgba, type Rgb } from '../core/color';
-import { TAU, clamp, degToRad, lerp, roundedRectPath, safeRadius } from '../core/math';
+import { TAU, clamp, degToRad, lerp, roundedRectPath } from '../core/math';
 import { MIN_LABEL_FONT_PX, fontSpec } from '../core/text';
 import { drawPlateCaption } from '../materials/bench';
-import { brassLinearGradient, brassRadialGradient } from '../materials/brass';
+import { brassLinearGradient } from '../materials/brass';
 import { drawScrew } from '../materials/screw';
 import { drawSurface } from '../materials/surface';
 
@@ -39,14 +39,30 @@ const RING_OUTER_R = 418;
 const STAGE_R = 352;
 const PRISM_R = 178;
 const BEAM_ANGLE = degToRad(-24);
+const FRAUNHOFER_D_NM = 587.5618;
+
+/** SCHOTT SF10 dense flint glass 3-term Sellmeier coefficients (wavelength in µm). */
+const SF10_SELLMEIER = {
+  b1: 1.62153902,
+  b2: 0.256287842,
+  b3: 1.64447552,
+  c1: 0.0122241457,
+  c2: 0.0595736775,
+  c3: 147.468793,
+} as const;
 
 const goniometerCache: LayerCache<OffscreenCanvas | HTMLCanvasElement | null> = createLayerCache(4);
 
-/** Cauchy dispersion curve calibrated to Schott SF10 dense flint glass. */
+/** Exact 3-term Sellmeier dispersion curve for SCHOTT SF10 dense flint glass (glass code 728285). */
 export function flintRefractiveIndex(wavelengthNm: number): number {
-  const lamUm = clamp(wavelengthNm, 340, 900) * 1e-3;
-  const inv2 = 1 / (lamUm * lamUm);
-  return 1.6788 + 0.0156 * inv2 + 0.00046 * inv2 * inv2;
+  const lamUm = clamp(wavelengthNm, 365, 1014) * 1e-3;
+  const l2 = lamUm * lamUm;
+  const n2 =
+    1 +
+    (SF10_SELLMEIER.b1 * l2) / (l2 - SF10_SELLMEIER.c1) +
+    (SF10_SELLMEIER.b2 * l2) / (l2 - SF10_SELLMEIER.c2) +
+    (SF10_SELLMEIER.b3 * l2) / (l2 - SF10_SELLMEIER.c3);
+  return Math.sqrt(n2);
 }
 
 /** Exact Snell's law: returns refracted angle in radians, or null on total internal reflection. */
@@ -149,7 +165,6 @@ function intersectRayCircle(o: Point, d: Point, cx: number, cy: number, r: numbe
 }
 
 function drawStaticGoniometer(ctx: CanvasCtx): void {
-  // Soft studio shadow cast down-right onto green baize
   for (const [dx, dy, grow, alpha] of [
     [42, 48, 22, 0.16],
     [24, 30, 10, 0.25],
@@ -161,7 +176,6 @@ function drawStaticGoniometer(ctx: CanvasCtx): void {
     ctx.fill();
   }
 
-  // Stepped turned-brass 360-degree spectrometer ring
   ctx.beginPath();
   ctx.arc(CX, CY, RING_OUTER_R, 0, TAU);
   ctx.fillStyle = brassLinearGradient(
@@ -179,7 +193,6 @@ function drawStaticGoniometer(ctx: CanvasCtx): void {
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  // Recessed matte-black velvet optical stage
   const stage = ctx.createRadialGradient(CX - 60, CY - 60, 20, CX, CY, STAGE_R);
   stage.addColorStop(0, '#171B20');
   stage.addColorStop(0.7, '#0D1014');
@@ -189,7 +202,6 @@ function drawStaticGoniometer(ctx: CanvasCtx): void {
   ctx.fillStyle = stage;
   ctx.fill();
 
-  // Engraved degree graduations around the brass vernier perimeter
   for (let deg = 0; deg < 360; deg += 5) {
     const a = degToRad(deg);
     const major = deg % 30 === 0;
@@ -218,7 +230,6 @@ function drawStaticGoniometer(ctx: CanvasCtx): void {
     ctx.fillText(label, CX + Math.cos(a) * (STAGE_R + 44), CY + Math.sin(a) * (STAGE_R + 44));
   }
 
-  // Left brass collimator telescope barrel aimed at BEAM_ANGLE (-24 deg)
   ctx.save();
   ctx.translate(CX, CY);
   ctx.rotate(BEAM_ANGLE);
@@ -236,7 +247,6 @@ function drawStaticGoniometer(ctx: CanvasCtx): void {
   ctx.fillStyle = tube;
   ctx.fill();
 
-  // Knurled dark brass focus collar and objective sleeve
   roundedRectPath(ctx, -560, -39, 54, 78, 5);
   ctx.fillStyle = '#1D2126';
   ctx.fill();
@@ -244,7 +254,6 @@ function drawStaticGoniometer(ctx: CanvasCtx): void {
   ctx.fillStyle = tube;
   ctx.fill();
 
-  // Warm tungsten slit aperture glow at rear lamp housing
   const lamp = ctx.createRadialGradient(-748, 0, 2, -748, 0, 28);
   lamp.addColorStop(0, '#FFFDF2');
   lamp.addColorStop(0.5, '#F6C870');
@@ -268,7 +277,6 @@ function drawOpticalScene(
     y: CY - dirIn.y * 348,
   };
 
-  // Rotating central brass leveling platform with 3 thumbscrews
   ctx.save();
   ctx.beginPath();
   ctx.arc(CX + 8, CY + 10, PRISM_R + 18, 0, TAU);
@@ -305,7 +313,6 @@ function drawOpticalScene(
   }
   ctx.restore();
 
-  // Equilateral 60-degree flint glass prism vertices
   const verts: readonly [Point, Point, Point] = [
     {
       x: CX + PRISM_R * Math.cos(-Math.PI * 0.5 + rotRad),
@@ -322,7 +329,6 @@ function drawOpticalScene(
   ];
   const [vTop, vBr, vBl] = verts;
 
-  // Outward unit normals of left face (vTop -> vBl) and right face (vTop -> vBr)
   const n1Ang = (-5 * Math.PI) / 6 + rotRad;
   const n1: Point = { x: Math.cos(n1Ang), y: Math.sin(n1Ang) };
   const n2Ang = -Math.PI / 6 + rotRad;
@@ -330,7 +336,6 @@ function drawOpticalScene(
 
   const hit1 = intersectRaySeg(beamOrigin, dirIn, vTop, vBl) ?? { x: CX - 75, y: CY };
 
-  // Curved brass-framed matte ivory projection screen mounted along the right arc
   ctx.save();
   ctx.beginPath();
   ctx.arc(CX, CY, STAGE_R - 4, degToRad(14), degToRad(66));
@@ -345,7 +350,6 @@ function drawOpticalScene(
   ctx.stroke();
   ctx.restore();
 
-  // Collimated incoming white beam + faint Fresnel partial reflection
   ctx.save();
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(255,250,236,0.22)';
@@ -369,9 +373,7 @@ function drawOpticalScene(
   ctx.lineTo(reflEnd.x, reflEnd.y);
   ctx.stroke();
 
-  // Trace real Snell dispersion rays across 400..680 nm through the flint prism
   const nRays = Math.max(12, Math.round(rayCount));
-  let dLineDevDeg = 60;
   for (let i = 0; i < nRays; i += 1) {
     const u = i / (nRays - 1);
     const lamNm = lerp(400, 680, u);
@@ -385,12 +387,6 @@ function drawOpticalScene(
     if (!dirOut) continue;
     const screenPt = intersectRayCircle(hit2, dirOut, CX, CY, STAGE_R - 6);
 
-    if (Math.abs(lamNm - 588) < 12) {
-      const res = tracePrismRay(degToRad(incidenceDeg), Math.PI / 3, nGlass);
-      dLineDevDeg = (res.deviationRad * 180) / Math.PI;
-    }
-
-    // Internal dispersing beam inside the optical glass
     ctx.strokeStyle = rgba(rgb, 0.24);
     ctx.lineWidth = 4.8;
     ctx.beginPath();
@@ -398,7 +394,6 @@ function drawOpticalScene(
     ctx.lineTo(hit2.x, hit2.y);
     ctx.stroke();
 
-    // Emerging spectral ray to the curved ivory screen
     ctx.strokeStyle = rgba(rgb, 0.42);
     ctx.lineWidth = 6.2;
     ctx.beginPath();
@@ -410,7 +405,6 @@ function drawOpticalScene(
     ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // Illuminated spectral spot on the matte ivory collector strip
     ctx.fillStyle = rgba(rgb, 0.86);
     ctx.beginPath();
     ctx.arc(screenPt.x, screenPt.y, 7.5, 0, TAU);
@@ -418,7 +412,13 @@ function drawOpticalScene(
   }
   ctx.restore();
 
-  // Crystal optical flint-glass prism body layered over internal rays
+  const dLineRes = tracePrismRay(
+    degToRad(incidenceDeg),
+    Math.PI / 3,
+    flintRefractiveIndex(FRAUNHOFER_D_NM),
+  );
+  const dLineDevDeg = (dLineRes.deviationRad * 180) / Math.PI;
+
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(vTop.x, vTop.y);
@@ -439,7 +439,6 @@ function drawOpticalScene(
   ctx.lineJoin = 'round';
   ctx.stroke();
 
-  // Specular top-left bevel catchlight along entrance face
   ctx.strokeStyle = 'rgba(255,255,255,0.58)';
   ctx.lineWidth = 4.2;
   ctx.beginPath();
@@ -448,7 +447,6 @@ function drawOpticalScene(
   ctx.stroke();
   ctx.restore();
 
-  // Brass vernier readout plaque attached to the lower-left base rim
   const px = 160;
   const py = 746;
   roundedRectPath(ctx, px, py, 336, 118, 8);
@@ -479,7 +477,7 @@ export const prism: Plate<PrismProps> = definePlate<PrismProps>({
   name: 'prism',
   title: 'Dispersive Flint Prism',
   about:
-    'A collimated white beam enters a 60-degree flint glass prism and splits by Snell dispersion.',
+    'A collimated white beam enters a 60-degree SCHOTT SF10 flint glass prism and splits by Sellmeier and Snell dispersion.',
   duration: 24,
   theme: 'bench',
   surface: 'green-baize',

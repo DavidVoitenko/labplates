@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { MIN_LABEL_FONT_PX } from '../../src/core/text';
 import { SURFACE_KINDS } from '../../src/types';
 import {
+  HH_BASE_TEMP_C,
   hodgkinHuxleyRestState,
   hodgkinHuxleyStep,
+  hodgkinHuxleyTempFactor,
   nerveImpulse,
   simulateHodgkinHuxley,
 } from '../../src/plates/nerve-impulse';
@@ -20,16 +22,42 @@ function assertFiniteCalls(calls: readonly { op: string; args: readonly unknown[
 }
 
 describe('nerve-impulse physics (Hodgkin-Huxley)', () => {
-  it('holds resting membrane potential near -65 mV without external stimulus', () => {
-    let st = hodgkinHuxleyRestState();
+  it('matches Hodgkin-Huxley (1952) 6.3 °C resting gating variables and holds -65 mV', () => {
+    const rest = hodgkinHuxleyRestState();
+    expect(rest.v).toBe(-65);
+    expect(rest.m).toBeCloseTo(0.0529, 3);
+    expect(rest.h).toBeCloseTo(0.5961, 3);
+    expect(rest.n).toBeCloseTo(0.3177, 3);
+
+    let st = rest;
     for (let i = 0; i < 400; i += 1) {
       st = hodgkinHuxleyStep(st, 0, 0.025);
     }
     expect(st.v).toBeGreaterThan(-65.5);
     expect(st.v).toBeLessThan(-64.5);
-    expect(st.m).toBeGreaterThan(0);
-    expect(st.h).toBeLessThan(1);
-    expect(st.n).toBeGreaterThan(0);
+  });
+
+  it('applies Q10 = 3 temperature scaling from 6.3 °C and pairs 6.3 °C velocity (~12.3 m/s)', () => {
+    expect(HH_BASE_TEMP_C).toBe(6.3);
+    expect(nerveImpulse.defaults.temperatureC).toBe(6.3);
+    expect(nerveImpulse.defaults.velocityMmPerMs).toBeCloseTo(12.3, 1);
+
+    expect(hodgkinHuxleyTempFactor(6.3)).toBeCloseTo(1, 10);
+    expect(hodgkinHuxleyTempFactor(16.3)).toBeCloseTo(3, 10);
+    expect(hodgkinHuxleyTempFactor(18.5)).toBeCloseTo(3.819, 2);
+
+    const cold = simulateHodgkinHuxley(18, 0.025, 18, 1.5, 1.0, 6.3);
+    const warm = simulateHodgkinHuxley(18, 0.01, 18, 1.5, 1.0, 18.5);
+    let coldPeakIdx = 0;
+    let warmPeakIdx = 0;
+    for (let i = 1; i < cold.v.length; i += 1) {
+      if (cold.v[i] > cold.v[coldPeakIdx]) coldPeakIdx = i;
+    }
+    for (let i = 1; i < warm.v.length; i += 1) {
+      if (warm.v[i] > warm.v[warmPeakIdx]) warmPeakIdx = i;
+    }
+    expect(warm.v[warmPeakIdx]).toBeGreaterThan(10);
+    expect(warmPeakIdx * warm.dtMs).toBeLessThan(coldPeakIdx * cold.dtMs);
   });
 
   it('exhibits all-or-none spike peak, hyperpolarization undershoot, and delayed K+ conductance', () => {

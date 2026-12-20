@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MIN_LABEL_FONT_PX } from '../../src/core/text';
 import { SURFACE_KINDS } from '../../src/types';
 import {
-  AIR_REFRACTIVE_INDEX,
   BALMER_LINES,
   HC_EV_NM,
+  airRefractiveIndex,
   balmerPhotonEnergyEv,
+  balmerVacuumWavelengthNm,
   balmerWavelengthNm,
   hydrogenEnergyEv,
   hydrogenLines,
@@ -23,20 +24,31 @@ function assertAllFinite(calls: readonly { op: string; args: readonly unknown[] 
 }
 
 describe('hydrogen-lines Balmer physics and rendering', () => {
-  it('matches NIST Balmer air wavelengths and conserves photon energy ΔE = hc / λ_vac', () => {
+  it('matches NIST Balmer vacuum and Edlen standard-air wavelengths and conserves ΔE = hc / λ_vac', () => {
+    // NIST vacuum wavelengths (nm)
+    expect(balmerVacuumWavelengthNm(3)).toBeCloseTo(656.47, 1);
+    expect(balmerVacuumWavelengthNm(4)).toBeCloseTo(486.27, 1);
+    expect(balmerVacuumWavelengthNm(5)).toBeCloseTo(434.17, 1);
+    expect(balmerVacuumWavelengthNm(6)).toBeCloseTo(410.29, 1);
+
+    // Edlen (1966) standard dry air (15 °C, 101325 Pa) refractive index dispersion
+    expect(airRefractiveIndex(656.47)).toBeCloseTo(1.0002762, 6);
+    expect(airRefractiveIndex(410.29)).toBeCloseTo(1.0002821, 6);
+    expect(airRefractiveIndex(410.29)).toBeGreaterThan(airRefractiveIndex(656.47));
+
+    // NIST standard-air wavelengths (nm)
     expect(balmerWavelengthNm(3)).toBeCloseTo(656.28, 1);
     expect(balmerWavelengthNm(4)).toBeCloseTo(486.13, 1);
     expect(balmerWavelengthNm(5)).toBeCloseTo(434.05, 1);
     expect(balmerWavelengthNm(6)).toBeCloseTo(410.17, 1);
     expect(balmerWavelengthNm(7)).toBeCloseTo(397.01, 1);
 
-    // Bohr ground state and Balmer floor energies
     expect(hydrogenEnergyEv(1)).toBeCloseTo(-13.598, 2);
     expect(hydrogenEnergyEv(2)).toBeCloseTo(-3.4, 2);
 
-    // Energy conservation between level drop and emitted photon wavelength
     for (const line of BALMER_LINES) {
-      const lamVac = line.wavelengthNm * AIR_REFRACTIVE_INDEX;
+      const lamVac = balmerVacuumWavelengthNm(line.nUpper);
+      expect(line.wavelengthNm).toBeCloseTo(lamVac / airRefractiveIndex(lamVac), 10);
       expect(balmerPhotonEnergyEv(line.nUpper)).toBeCloseTo(HC_EV_NM / lamVac, 6);
     }
   });

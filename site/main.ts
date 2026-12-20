@@ -1,6 +1,6 @@
 import { STAGE_HEIGHT, STAGE_WIDTH, getPlate, plates, type Plate } from '../src/index';
 
-const INSTALL_CMD = 'npm install --allow-git=root github:DavidVoitenko/labplates';
+const INSTALL_CMD = 'npm install labplates';
 const THUMB_WIDTH = 320;
 const THUMB_HEIGHT = 180;
 const THUMB_INTERVAL_MS = 1000 / 15;

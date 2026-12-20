@@ -19,6 +19,16 @@ function assertAllFinite(calls: readonly { op: string; args: readonly unknown[] 
 }
 
 describe('slide-rule plate', () => {
+  it('never jumps between indexes during the default demo', () => {
+    let previous = slideRuleDemoAt(0, slideRule.defaults).slideFrac;
+    for (let frame = 1; frame < 24 * 30; frame += 1) {
+      const reading = slideRuleDemoAt(frame / 30, slideRule.defaults);
+      expect(reading.usesRightIndex).toBe(false);
+      expect(Math.abs(reading.slideFrac - previous)).toBeLessThan(0.01);
+      previous = reading.slideFrac;
+    }
+  });
+
   it('computes exact base-10 logarithmic positions for left-index and right-index products', () => {
     expect(logScaleFraction(1, 1)).toBeCloseTo(0, 10);
     expect(logScaleFraction(10, 1)).toBeCloseTo(1, 10);

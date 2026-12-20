@@ -94,7 +94,7 @@ export function retardedTime(
   const maxDelay = (Math.abs(observerX - centerX) + Math.abs(amplitude)) / c + 0.25;
   let lo = t - maxDelay;
   let hi = t;
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     const mid = (lo + hi) * 0.5;
     const sx = sourcePositionAt(mid, centerX, amplitude, cycleSeconds).x;
     const arrival = mid + Math.abs(observerX - sx) / c;
@@ -102,6 +102,26 @@ export function retardedTime(
     else hi = mid;
   }
   return (lo + hi) * 0.5;
+}
+
+/** Observed Doppler frequency at observerX evaluated at the retarded emission time τ(t). */
+export function observedFrequencyAt(
+  t: number,
+  observerX: number,
+  centerX: number,
+  amplitude: number,
+  cycleSeconds: number,
+  waveSpeedPx: number,
+  sourceFreqHz: number,
+  waveSpeedMs: number,
+  mach: number,
+): number {
+  const tau = retardedTime(t, observerX, centerX, amplitude, cycleSeconds, waveSpeedPx);
+  const emit = sourcePositionAt(tau, centerX, amplitude, cycleSeconds);
+  const vMaxPx = Math.abs(amplitude) * (TAU / Math.max(1e-3, cycleSeconds));
+  const vxEmitMs = (emit.vx / Math.max(1e-3, vMaxPx)) * mach * waveSpeedMs;
+  const radialV = observerX < emit.x ? -vxEmitMs : vxEmitMs;
+  return dopplerFrequency(sourceFreqHz, waveSpeedMs, radialV);
 }
 
 function drawStaticChassis(ctx: CanvasCtx): void {
@@ -122,7 +142,6 @@ function drawStaticChassis(ctx: CanvasCtx): void {
     ctx.fill();
   }
 
-  // Machined gunmetal-anodized laboratory instrument housing
   const shell = ctx.createLinearGradient(CASE_X, CASE_Y, CASE_X + CASE_W, CASE_Y + CASE_H);
   shell.addColorStop(0, '#313942');
   shell.addColorStop(0.45, '#21272E');
@@ -136,7 +155,6 @@ function drawStaticChassis(ctx: CanvasCtx): void {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Recessed acoustic basin backing
   const bg = ctx.createRadialGradient(TANK_CX, TANK_CY, 40, TANK_CX, TANK_CY, TANK_W * 0.62);
   bg.addColorStop(0, '#121C24');
   bg.addColorStop(0.75, '#0B1117');
@@ -145,7 +163,6 @@ function drawStaticChassis(ctx: CanvasCtx): void {
   ctx.fillStyle = bg;
   ctx.fill();
 
-  // Twin ground-steel linear guide rails across the acoustic chamber
   for (const ry of [TANK_CY - 22, TANK_CY + 22]) {
     const rail = ctx.createLinearGradient(0, ry - 4, 0, ry + 4);
     rail.addColorStop(0, '#444E57');
@@ -156,7 +173,6 @@ function drawStaticChassis(ctx: CanvasCtx): void {
     ctx.fillRect(TANK_X + 58, ry - 3.5, TANK_W - 116, 7);
   }
 
-  // Turned brass paper feed rollers flanking the strip-chart platen
   for (const rx of [CHART_X - 36, CHART_X + CHART_W + 6]) {
     roundedRectPath(ctx, rx, CHART_Y - 6, 30, CHART_H + 12, 6);
     ctx.fillStyle = brassLinearGradient(ctx, rx, CHART_Y, rx + 30, CHART_Y);
@@ -189,7 +205,6 @@ function drawAcousticField(
   roundedRectPath(ctx, TANK_X, TANK_Y, TANK_W, TANK_H, 10);
   ctx.clip();
 
-  // Exact retarded-time Huygens wavefront rings emitted at discrete pulses k / emitRate
   const maxAge = 8.4;
   const kEnd = Math.floor(t * emitRate);
   const kStart = Math.floor((t - maxAge) * emitRate);
@@ -215,7 +230,6 @@ function drawAcousticField(
     ctx.stroke();
   }
 
-  // Stationary brass condenser microphones mounted at left (A) and right (B) ends
   for (const [mx, dir] of [
     [MIC_LEFT_X, 1],
     [MIC_RIGHT_X, -1],
@@ -228,7 +242,6 @@ function drawAcousticField(
     ctx.fillRect(mx - (dir > 0 ? 4 : 2), TANK_CY - 18, 6, 36);
   }
 
-  // Moving turned-brass acoustic emitter carriage
   const cur = sourcePositionAt(t, TANK_CX, SHUTTLE_AMP, cycleSeconds);
   ctx.fillStyle = 'rgba(0,0,0,0.52)';
   roundedRectPath(ctx, cur.x - 28, TANK_CY - 30, 66, 72, 10);
@@ -242,7 +255,6 @@ function drawAcousticField(
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  // Pulsing brass diaphragm jewel synchronized with wave emission phase
   const pulse = 0.5 + 0.5 * Math.cos(TAU * emitRate * t);
   const jewel = ctx.createRadialGradient(cur.x - 4, TANK_CY - 4, 2, cur.x, TANK_CY, 18);
   jewel.addColorStop(0, '#FFF6DA');
@@ -253,7 +265,6 @@ function drawAcousticField(
   ctx.arc(cur.x, TANK_CY, 16, 0, TAU);
   ctx.fill();
 
-  // Subtle recessed glass inner bevel shadow
   roundedRectPath(ctx, TANK_X + 1, TANK_Y + 1, TANK_W - 2, TANK_H - 2, 9);
   ctx.strokeStyle = 'rgba(0,0,0,0.62)';
   ctx.lineWidth = 6;
@@ -278,7 +289,6 @@ function drawStripRecorder(
   ctx.fillStyle = paper;
   ctx.fillRect(CHART_X, CHART_Y, CHART_W, CHART_H);
 
-  // Scrolling archival chart ruling lines locked to paper feed speed
   ctx.save();
   ctx.beginPath();
   ctx.rect(CHART_X, CHART_Y, CHART_W, CHART_H);
@@ -300,7 +310,6 @@ function drawStripRecorder(
   }
   ctx.stroke();
 
-  // Horizontal brass divider between MIC A (top) and MIC B (bottom) tracks
   const midY = CHART_Y + CHART_H * 0.5;
   ctx.strokeStyle = 'rgba(42,64,74,0.44)';
   ctx.lineWidth = 1.6;
@@ -316,9 +325,6 @@ function drawStripRecorder(
 
   const samples = 240;
   const ampY = 48;
-  const cur = sourcePositionAt(t, TANK_CX, SHUTTLE_AMP, cfg.cycleSeconds);
-  const vMaxPx = SHUTTLE_AMP * (TAU / cfg.cycleSeconds);
-  const vxMs = (cur.vx / Math.max(1e-3, vMaxPx)) * cfg.mach * cfg.waveSpeedMs;
 
   for (const tr of tracks) {
     let tipY = tr.baseY;
@@ -339,7 +345,6 @@ function drawStripRecorder(
     }
     ctx.stroke();
 
-    // Pivoted brass-and-steel galvanometer stylus arm touching live ink tip
     const pivX = CHART_X + CHART_W - 22;
     drawBrassRod(ctx, pivX, tr.baseY, PEN_X, tipY, 5);
     ctx.fillStyle = brassRadialGradient(ctx, pivX, tr.baseY, 13);
@@ -351,9 +356,18 @@ function drawStripRecorder(
     ctx.arc(PEN_X, tipY, 4.5, 0, TAU);
     ctx.fill();
 
-    // Direct silkscreened channel tag & live acoustic Hz readout on chart margin
-    const radialV = tr.obsX < TANK_CX ? -vxMs : vxMs;
-    const obsHz = dopplerFrequency(cfg.sourceFreqHz, cfg.waveSpeedMs, radialV);
+    // Frequency arriving at the microphone at time t uses the source velocity at retarded time τ(t)
+    const obsHz = observedFrequencyAt(
+      t,
+      tr.obsX,
+      TANK_CX,
+      SHUTTLE_AMP,
+      cfg.cycleSeconds,
+      waveSpeedPx,
+      cfg.sourceFreqHz,
+      cfg.waveSpeedMs,
+      cfg.mach,
+    );
     roundedRectPath(ctx, CHART_X + 18, tr.baseY - 62, 246, 38, 4);
     ctx.fillStyle = 'rgba(246,239,224,0.92)';
     ctx.fill();
